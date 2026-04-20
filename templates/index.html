@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Login - Flask Firebase App</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
+</head>
+<body class="bg-gray-100">
+    <div class="min-h-screen flex items-center justify-center">
+        <div class="bg-white p-8 rounded-lg shadow-md w-96">
+            <h1 class="text-2xl font-bold text-center mb-6">Welcome</h1>
+            <button id="login-btn" class="w-full bg-blue-600 text-white py-2 rounded hover:bg-blue-700 transition">
+                Login with Google
+            </button>
+            <button id="logout-btn" class="w-full mt-3 bg-gray-600 text-white py-2 rounded hover:bg-gray-700 transition hidden">
+                Clear Saved Login & Try Different Account
+            </button>
+            <div id="message" class="mt-4 text-center text-sm text-gray-600"></div>
+        </div>
+    </div>
+
+    <script>
+        // Firebase config
+        const firebaseConfig = {
+            apiKey: "AIzaSyA0jT3mDNg69qReXw6nf6ZRCobnaeaV3YA",
+            authDomain: "oauthsignup-38e9b.firebaseapp.com",
+            projectId: "oauthsignup-38e9b",
+        };
+        
+        firebase.initializeApp(firebaseConfig);
+        const auth = firebase.auth();
+
+        // Method 1: Force account selection by adding 'prompt' parameter
+        async function loginWithAccountSelection() {
+            const provider = new firebase.auth.GoogleAuthProvider();
+            
+            // Add custom parameters to force account selection
+            provider.setCustomParameters({
+                prompt: 'select_account'  // This forces Google to show account chooser
+            });
+            
+            const messageDiv = document.getElementById("message");
+            
+            try {
+                messageDiv.textContent = "Please select your Google account...";
+                messageDiv.className = "mt-4 text-center text-sm text-blue-600";
+                
+                const result = await auth.signInWithPopup(provider);
+                const user = result.user;
+                
+                // Get the ID token
+                const idToken = await user.getIdToken();
+                console.log("Got ID token for:", user.email);
+                
+                // Send to backend
+                const res = await fetch("/api/auth/google", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
+                    credentials: "include",
+                    body: JSON.stringify({ id_token: idToken })
+                });
+                
+                const data = await res.json();
+                console.log("Server response:", data);
+                
+                if (res.ok && data.success === true) {
+                    messageDiv.textContent = `Welcome ${user.email}! Redirecting...`;
+                    messageDiv.className = "mt-4 text-center text-sm text-green-600";
+                    setTimeout(() => {
+                        window.location.href = "/dashboard";
+                    }, 1000);
+                } else {
+                    messageDiv.textContent = "Login failed: " + (data.error || "Unknown error");
+                    messageDiv.className = "mt-4 text-center text-sm text-red-600";
+                    await auth.signOut();
+                }
+            } catch (error) {
+                console.error("Login error:", error);
+                messageDiv.textContent = "Error: " + error.message;
+                messageDiv.className = "mt-4 text-center text-sm text-red-600";
+            }
+        }
+        
+        // Method 2: Sign out from Firebase first, then login
+        async function loginWithSignOutFirst() {
+            const messageDiv = document.getElementById("message");
+            
+            try {
+                messageDiv.textContent = "Clearing previous session...";
+                messageDiv.className = "mt-4 text-center text-sm text-blue-600";
+                
+                // First sign out from Firebase to clear cached user
+                await auth.signOut();
+                
+                // Clear any Flask session
+                await fetch("/api/auth/logout", { 
+                    method: "POST",
+                    credentials: "include"
+                });
+                
+                // Now show login with account selector
+                messageDiv.textContent = "Please select your Google account...";
+                
+                const provider = new firebase.auth.GoogleAuthProvider();
+                provider.setCustomParameters({
+                    prompt: 'select_account'
+                });
+                
+                const result = await auth.signInWithPopup(provider);
+                const user = result.user;
+                const idToken = await user.getIdToken();
+                
+                const res = await fetch("/api/auth/google", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
+                    credentials: "include",
+                    body: JSON.stringify({ id_token: idToken })
+                });
+                
+                const data = await res.json();
+                
+                if (res.ok && data.success === true) {
+                    messageDiv.textContent = `Welcome ${user.email}! Redirecting...`;
+                    messageDiv.className = "mt-4 text-center text-sm text-green-600";
+                    setTimeout(() => {
+                        window.location.href = "/dashboard";
+                    }, 1000);
+                } else {
+                    throw new Error(data.error || "Login failed");
+                }
+            } catch (error) {
+                console.error("Login error:", error);
+                messageDiv.textContent = "Error: " + error.message;
+                messageDiv.className = "mt-4 text-center text-sm text-red-600";
+            }
+        }
+        
+        // Attach login with account selection
+        document.getElementById("login-btn").onclick = loginWithAccountSelection;
+        
+        // Check if already logged in to Firebase
+        auth.onAuthStateChanged(async (user) => {
+            if (user) {
+                // User is logged into Firebase, show logout button option
+                const logoutBtn = document.getElementById("logout-btn");
+                logoutBtn.classList.remove("hidden");
+                logoutBtn.onclick = async () => {
+                    await auth.signOut();
+                    await fetch("/api/auth/logout", { method: "POST", credentials: "include" });
+                    location.reload();
+                };
+                
+                document.getElementById("message").innerHTML = 
+                    `Currently logged into Firebase as: ${user.email}<br>
+                     <span class="text-xs">Click "Clear Saved Login" to use a different account</span>`;
+            } else {
+                document.getElementById("logout-btn").classList.add("hidden");
+                document.getElementById("message").innerHTML = "";
+            }
+        });
+    </script>
+</body>
+</html>

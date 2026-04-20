@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard - Flask Firebase App</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
+</head>
+<body class="bg-gray-100">
+    <nav class="bg-white shadow-md">
+        <div class="container mx-auto px-6 py-3 flex justify-between items-center">
+            <h1 class="text-xl font-bold text-gray-800">Dashboard</h1>
+            <button id="logout-nav-btn" class="bg-red-600 text-white px-4 py-2 rounded hover:bg-red-700">Logout</button>
+        </div>
+    </nav>
+    
+    <div class="container mx-auto px-6 py-8">
+        <div class="bg-white rounded-lg shadow-md p-6">
+            <div class="flex items-center gap-4 mb-6">
+                <img id="user-picture" class="w-16 h-16 rounded-full" src="" alt="Profile">
+                <div>
+                    <h2 id="user-name" class="text-2xl font-bold"></h2>
+                    <p id="user-email" class="text-gray-600"></p>
+                </div>
+            </div>
+            
+            <div class="border-t pt-6">
+                <h3 class="text-lg font-semibold mb-4">Welcome to your dashboard!</h3>
+                <p class="text-gray-600">This is a protected page. You can only see this if you're logged in.</p>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        // REPLACE THIS WITH YOUR ACTUAL FIREBASE CONFIG
+        const firebaseConfig = {
+            apiKey: "AIzaSyA0jT3mDNg69qReXw6nf6ZRCobnaeaV3YA",  // Your actual API key
+            authDomain: "oauthsignup-38e9b.firebaseapp.com",     // Your auth domain
+            projectId: "oauthsignup-38e9b",                      // Your project ID
+            storageBucket: "oauthsignup-38e9b.appspot.com",      // Optional but good to have
+            messagingSenderId: "YOUR_SENDER_ID",                 // You can find this in Firebase console
+            appId: "YOUR_APP_ID"                                 // You can find this in Firebase console
+        };
+        
+        // Initialize Firebase
+        firebase.initializeApp(firebaseConfig);
+        const auth = firebase.auth();
+        
+        // Get user data passed from Flask
+        const userData = {{ user|tojson|safe }};
+        
+        // Display user info
+        function displayUserInfo(user) {
+            if (user) {
+                document.getElementById('user-name').textContent = user.name || user.email;
+                document.getElementById('user-email').textContent = user.email;
+                if (user.picture) {
+                    document.getElementById('user-picture').src = user.picture;
+                }
+            } else {
+                // No user data, redirect to login
+                window.location.href = '/';
+            }
+        }
+        
+        // Check session on client side as well
+        async function checkSession() {
+            try {
+                const response = await fetch('/api/auth/session');
+                const data = await response.json();
+                
+                if (!data.authenticated) {
+                    // Session expired or invalid
+                    await auth.signOut();
+                    window.location.href = '/';
+                } else if (data.user) {
+                    // Update display with fresh session data
+                    displayUserInfo(data.user);
+                }
+            } catch (error) {
+                console.error('Session check failed:', error);
+                window.location.href = '/';
+            }
+        }
+        
+        // Display user info from Flask session
+        displayUserInfo(userData);
+        
+        // Verify session is valid
+        checkSession();
+        
+        // Handle logout
+        document.getElementById('logout-nav-btn').addEventListener('click', async () => {
+            try {
+                // Sign out from Firebase
+                await auth.signOut();
+                // Call backend logout
+                await fetch('/api/auth/logout', { method: 'POST' });
+                // Redirect to home
+                window.location.href = '/';
+            } catch (error) {
+                console.error('Logout error:', error);
+                // Still try to redirect
+                window.location.href = '/';
+            }
+        });
+        
+        // Listen for auth state changes
+        auth.onAuthStateChanged(async (user) => {
+            if (!user) {
+                // User is signed out from Firebase, clear session
+                await fetch('/api/auth/logout', { method: 'POST' });
+                window.location.href = '/';
+            }
+        });
+    </script>
+</body>
+</html>
